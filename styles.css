@@ -54,3 +54,25 @@
 .due-today-label{font-size:.75rem;color:var(--red);background:#fbe6e4;padding:3px 8px;border-radius:5px;white-space:nowrap}
 .imported-deadline-note{display:block;color:var(--muted);font-size:.75rem;margin-top:4px}
 @media(max-width:700px){.item-row.attention{padding-left:9px}.due-today-label{font-size:.6rem;padding:2px 4px}}
+/* Teams送信予約JSON書き出し */
+.reservation-export-tools{margin:12px 0 18px;padding:14px;border:1px solid var(--line);border-radius:9px;background:#f6f8fb}
+.reservation-export-tools>div{display:flex;flex-wrap:wrap;gap:8px}.reservation-export-tools p{margin-top:9px;overflow-wrap:anywhere}
+.pwa-update-banner{position:fixed;left:50%;bottom:24px;z-index:90;transform:translateX(-50%);display:flex;align-items:center;justify-content:space-between;gap:16px;width:min(680px,calc(100vw - 32px));padding:12px 16px;border:1px solid #b5cbe2;border-radius:10px;background:#edf5ff;color:#20314c;box-shadow:0 8px 28px #172c4e30;font-size:.82rem;line-height:1.5}.pwa-update-banner .button{flex:none}.pwa-update-banner button:disabled{opacity:.6}
+@media(max-width:700px){.pwa-update-banner{bottom:calc(82px + env(safe-area-inset-bottom));align-items:flex-start;flex-direction:column}.pwa-update-banner .button{align-self:flex-end}}
+@media(max-width:700px){.reservation-export-tools>div{flex-direction:column}.reservation-export-tools .button{width:100%;white-space:normal}.send-tools{flex-wrap:wrap}}
+
+/* Outlook予定取込（読み取りのみ） */
+.outlook-panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px;margin-bottom:18px}
+.outlook-panel-main{display:flex;align-items:center;gap:12px}.outlook-panel-main>div:nth-child(2){flex:1;min-width:0}.outlook-panel-main .field-hint{margin:2px 0 0}
+.outlook-mark{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;background:#f1edf8;color:#6b4fa3;flex:none}
+.outlook-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.outlook-note{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:#f2f5f9;color:var(--muted);font-size:.78rem}
+.outlook-note.warn{background:#fdf6e7;color:#7a5a17}.outlook-note.error{background:#fff2f1;color:var(--red)}
+.calendar-event.outlook{background:#f3effa;border-left-color:#6b4fa3;color:#55407f}
+.calendar-legend .outlook,.event-dots .outlook{background:#6b4fa3}
+button.outlook-row{width:100%;font:inherit;color:inherit;text-align:left;background:transparent;border:0;border-bottom:1px solid #edf0f4;border-left:3px solid #6b4fa3;cursor:pointer}
+.outlook-time{color:#6b4fa3;font-weight:600;font-size:.78rem;min-width:92px;white-space:nowrap}
+.outlook-range-note{margin:12px 22px}
+.outlook-detail{display:grid;gap:10px;margin:0}.outlook-detail div{display:grid;grid-template-columns:5em 1fr;gap:10px}.outlook-detail dt{color:var(--muted);font-size:.8rem}.outlook-detail dd{margin:0;overflow-wrap:anywhere}
+.dialog-actions.start{justify-content:flex-start}
+@media(max-width:700px){.outlook-panel{padding:12px}.outlook-panel-main{flex-wrap:wrap}.outlook-actions{width:100%;justify-content:stretch}.outlook-actions .button{flex:1}.outlook-time{min-width:70px}.outlook-range-note{margin:10px 12px}}

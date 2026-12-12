@@ -1,6 +1,9 @@
-/** フォルダーハンドルはJSONバックアップと分離し、このブラウザ内だけに保存します。 */
+/**
+ * フォルダーハンドルはJSONバックアップと分離し、このブラウザ内だけに保存します。
+ * To Do取込は従来どおりキー 'directory'、Outlook取込は別キー（'outlook-events'）を使います。
+ */
 export class ImportFolderStore {
-  constructor(databaseName = 'my-shigoto-import-folder-v1') { this.databaseName = databaseName; }
+  constructor(databaseName = 'my-shigoto-import-folder-v1', key = 'directory') { this.databaseName = databaseName; this.key = key; }
   async open() {
     return new Promise((resolve, reject) => {
       const request = indexedDB.open(this.databaseName, 1);
@@ -22,7 +25,7 @@ export class ImportFolderStore {
       });
     } finally { db.close(); }
   }
-  load() { return this.access('readonly', store => store.get('directory')); }
-  save(handle) { return this.access('readwrite', store => store.put(handle, 'directory')); }
-  clear() { return this.access('readwrite', store => store.delete('directory')); }
+  load() { return this.access('readonly', store => store.get(this.key)); }
+  save(handle) { return this.access('readwrite', store => store.put(handle, this.key)); }
+  clear() { return this.access('readwrite', store => store.delete(this.key)); }
 }

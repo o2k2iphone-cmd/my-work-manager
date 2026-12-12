@@ -128,7 +128,7 @@ try {
 - manifest、192px / 512pxアイコン、maskableアイコン、Apple用180pxアイコンを同梱。
 - 対応ブラウザのインストール案内は「その他 → 設定」にあります。
 
-**更新時**：`sw.js` の `VERSION` を変更して公開します。アプリは未保存編集を守るため強制更新しません。「アプリの更新があります」と表示されたら、保存してから同じアプリのタブ・PWA画面をすべて閉じて開き直してください。Service Workerの更新でIndexedDBの業務データは消しません。
+**更新時**：`sw.js` の `VERSION` を変更して公開します。アプリは未保存編集を守るため強制更新しません。画面下部に更新案内が出たら、編集中の内容を保存して **アプリを更新** を押します。旧版の画面では更新ボタンがないため、その場合は同じアプリのタブ・PWA画面をすべて閉じて開き直してください。`Ctrl + Shift + R` だけでは待機中のService Workerが切り替わらない場合があります。Service Workerの更新でIndexedDBの業務データは消しません。
 
 PWAの仕様参考：[MDN・PWAのインストール要件](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)、[MDN・インストール方法](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Installing)
 
@@ -205,6 +205,87 @@ Teams送信予約は予定画面のカレンダー下にあります。管理画
 - **Teams送信予約**：送信先グループ名・送信予定日時・本文・状態（未送信/送信済み）・任意のTeamsチャットリンクを保存。遠い将来の日付も登録できます。未送信/送信済み/すべてで絞り込み、編集・削除できます。
 - 時刻を過ぎた未送信予約があると **「送信予定があります」** を予定画面の上部に表示。詳細 → 本文をコピー → Teamsで手動送信 → 送信済みにする、の順で使用します。**送信済みにする操作だけではTeamsへ送信されません**。
 
+### Outlook予定の取込（Power Automate → OneDrive → アプリ、読み取りのみ）
+
+Outlookの予定表を、Power AutomateがOneDriveに毎日書き出し、アプリの予定画面がそれを読み取って紫色で表示します。**アプリからOutlookの予定を変更・削除することはありません。** 取り込んだ予定はこの端末のブラウザ内（専用の保存場所）にだけ置き、バックアップJSONには含めません。
+
+**Power Automateのフロー「Outlook予定書き出し」**（会社アカウントで作成済み）
+
+| 順番 | アクション名 | 内容 |
+| --- | --- | --- |
+| 1 | Recurrence | 毎日 7:00・12:00・17:00（日本時間）に実行 |
+| 2 | TodayJST | 今日の日付（日本時間）`formatDateTime(convertFromUtc(utcNow(),'Tokyo Standard Time'),'yyyy-MM-dd')` |
+| 3 | GetEvents | Office 365 Outlook「イベントのカレンダー ビューの取得 (V3)」。予定表、今日0時〜15日後0時（日本時間をUTCに変換して指定） |
+| 4 | FilterActive | 件名が「キャンセル済み」「Canceled:」で始まる予定を除外（取得結果にisCancelledが無いため件名で判定） |
+| 5 | SelectFields | subject / start / end / isAllDay / location の5項目だけに絞る。時刻は `+09:00` 付きの日本時間、終日は `YYYY-MM-DD` |
+| 6 | BuildJson | `schemaVersion:1 / source:"power-automate-outlook" / exportedAt / timeZone:"Asia/Tokyo" / rangeStart / rangeEnd / eventCount / events` を作成 |
+| 7 | SaveFile | OneDrive for Business「ファイルを更新します」で `/MY 仕事管理/Outlook取込/outlook-events.json` を上書き |
+
+**アプリ側の使い方**
+
+1. 予定画面の「Outlook予定」パネルで **設定** → **フォルダーを選ぶ** → OneDriveの「MY 仕事管理 › Outlook取込」を選びます（読み取りのみ許可）。
+2. 以後はアプリを開いた時と、画面に戻った時（5分以上空けて）に自動で読み直します。ブラウザが読取の許可を求めている時は、**Outlook予定を更新** を押して許可してください。
+3. iPhone・iPadなどフォルダー設定が使えない端末は、設定の **ファイルを選ぶ** で `outlook-events.json` を直接選び、内容を確認してから取り込みます。
+4. 予定を押すと詳細（件名・日時・場所）を表示します。編集はOutlookで行ってください。
+
+**安全のための決まり**：1MB超・500件超・形式違い・書き出し途中（件数不一致）のファイルは取り込みません。形式の正しくない予定だけを除外して件数を表示します。今より古い書き出しファイルは取り込みません。書き出しから15時間以上たつと「古い可能性があります」と表示します。取込範囲外の日を選ぶと範囲外であることを表示します。件名・場所の制御文字は取り除き、件名200文字・場所100文字で切ります。画面への表示は必ず文字として扱い（HTMLとして解釈しない）、取り込んだ予定は「その他 › 取り込んだOutlook予定をこの端末から消す」で消せます。
+### Teams送信予約のJSON書き出し（Power Automate用）
+
+自動送信フローを作るための予約JSONを、1予約につき1ファイルで出力できます。今回はJSON書き出しまでで、Power Automateフローの作成・Teamsへの自動送信・送信結果の自動取込は行いません。
+
+**Windows Edge / Chromeの初回設定**
+
+1. WindowsのOneDrive同期フォルダーに `MY仕事管理/Teams送信予約` を作成します。
+2. アプリの **予定 → Teams送信予約 → 保存フォルダー設定 → 保存フォルダーを選択** を押します。
+3. 上記の「Teams送信予約」フォルダーそのものを選び、ブラウザの書込許可を確認します。アプリから任意のOneDriveパスを探したり、クラウドへ直接接続したりはしません。
+4. ハンドルは予約出力専用IndexedDB（`my-shigoto-reservation-export-folder-v1`）に保存します。To Do取込のDB・読取許可・保存済み設定は変更しません。ハンドル・OS権限はバックアップに含みません。ブラウザ再起動後に再許可が必要になる場合があります。
+
+**書き出し・更新**
+
+- 予約を登録・編集して保存したら、一覧の **予約JSONを書き出す** を押します。画面の絞り込みに関係なく全予約（送信済みも含む）と取消履歴を保存します。
+- 1件だけ更新する場合は、予約の詳細から **この予約のJSONを書き出す** を押します。保存フォルダーが未設定なら1件をダウンロードします。設定済みなら同じIDのJSONをフォルダーに保存・更新します。
+- ファイル名は既存の予約IDそのまま＋`.json`。新規予約はUUIDを生成し、編集でIDを変えないため同じファイルを更新します。
+- 保存・取消・エラー件数とファイル別結果を表示します。1件の失敗で他の予約の処理は停止しません。壊れた同名JSON・別のファイル・保存先にある新しい更新は上書きしません。予約本体の保存とJSON出力は別操作です。出力に失敗してもIndexedDBの予約は保持され、再度書き出せます。
+- 保存はWindowsの同期フォルダーに対するローカル書込です。OneDriveクラウドへの到達はOneDriveクライアントの同期状況を確認してください。オフラインでもローカル書込できる範囲で利用し、オンライン復帰後にOneDriveが同期します。
+
+**削除と取消**
+
+予約を削除すると、画面から削除し、取消用の予約スナップショットと削除日時を `reservationDeletionHistory` に保持します。この履歴もバックアップ/復元に含めます。**削除後に一覧の「予約JSONを書き出す」を押すと**、同じIDのJSONを `status: "cancelled" / deleted: true / deletedAt` に更新します。ファイルそのものは自動削除しません。書き出すまでは以前のJSONが残ります。将来のフローを動かす場合は、取消の書き出しと同期を予約時刻までに完了させてください。
+
+**iPhone/iPad・フォルダー保存非対応ブラウザ**
+
+予約の詳細の **JSONをダウンロード** を使い、ファイルアプリ等からOneDriveの `MY仕事管理/Teams送信予約` へ手動保存してください。編集時も同じ名前で置き換えます。ダウンロード先で自動的に連番が付くことがあるため、予約IDと一致する名前を確認してください。取消JSONの一括更新はWindowsのフォルダー書き出しを使います。端末間の予約データは自動同期されないため、必要なら先にバックアップで移行してください。
+
+**JSON例（UUID・日時・本文は説明用）**
+
+```json
+{
+  "schemaVersion": 1,
+  "source": "my-shigoto-kanri",
+  "id": "dce01a83-4360-4e6e-bce2-7c8580747b26",
+  "scheduledAt": "2026-12-25T09:00:00+09:00",
+  "timeZone": "Asia/Tokyo",
+  "destinationName": "テスト用グループ",
+  "destinationType": "chat",
+  "destinationId": null,
+  "teamsLink": "",
+  "body": "TEST\n2行目",
+  "status": "pending",
+  "sentAt": null,
+  "deleted": false,
+  "deletedAt": null,
+  "createdAt": "2026-10-07T00:00:00.000Z",
+  "updatedAt": "2026-10-07T00:00:00.000Z",
+  "extensions": {}
+}
+```
+
+送信予定日時の入力は日本時間として扱い、端末の時間帯による再変換をせず `:00+09:00` を付けます。作成日・更新日・送信済み日時は従来のISO文字列を維持します。現行の予約画面は送信先表示名と任意のTeamsリンクを持ち、チャットIDを取得しません。既存の `extensions.teams.chatId` があれば `destinationId` に転記し、その他の拡張情報も全文保持します。表示名やリンクから架空のIDを生成しません。今回の出力先種別は `chat` です。
+
+将来Power Automateは `status == pending` かつ `deleted == false` を確認し、日本時間オフセット付きの `scheduledAt` と実際の宛先IDを使って処理してください。**このJSONはアプリ側の予約スナップショット**です。送信実績・処理中状態・予約IDによる二重送信防止はフロー側の別台帳で保持し、アプリの再書き出しで送信済み台帳を戻さない構成にしてください。表示名だけでは同名チャットを区別できないため、実際の宛先との対応付けが必要です。
+
+ブラウザAPIの根拠：[Chrome公式・File System Access API](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access)、[MDN・showDirectoryPicker](https://developer.mozilla.org/en-US/docs/Web/API/Window/showDirectoryPicker)。静的PWA・GitHub PagesのHTTPSで動き、Graph / Entra / APIキー / Node.js / Pythonは追加しません。
+
 ### 3. その他
 
 - **設定**：新規登録時の期限時刻、アプリ内アラーム全体のON/OFF、カレンダー週の開始曜日。
@@ -235,7 +316,7 @@ PC・iPadは左側、幅700px以下では下部に管理・予定・その他の
 4. 件数が表示されます。必要なら「現在のバックアップを保存」を押します。
 5. 「現在のデータを置き換えることを確認しました」にチェックし、復元します。
 
-復元は**全置き換え**です。自動マージ・自動同期はありません。不正なファイルでは保存処理を行いません。削除操作にも確認を表示しますが、ごみ箱はありません。削除したデータの復旧はバックアップから行います。取込メタデータ・JSON削除対象履歴・フォルダー名・日時解釈の設定も復元します。OSのアクセス権とハンドルはJSONに含めず、復元時にこのブラウザのハンドルを解除します。復元後は取込フォルダーを再設定してください。
+復元は**全置き換え**です。自動マージ・自動同期はありません。不正なファイルでは保存処理を行いません。削除操作にも確認を表示しますが、ごみ箱はありません。削除したデータの復旧はバックアップから行います。取込メタデータ・JSON削除対象履歴・フォルダー名・日時解釈の設定も復元します。OSのアクセス権とハンドルはJSONに含めず、復元時にこのブラウザのハンドルを解除します。復元後は取込フォルダーと予約JSON保存フォルダーを再設定してください。
 
 ## ファイル構成
 
@@ -251,17 +332,21 @@ src/
     model.js                    データモデル・検証・検索・期限計算
     actions.js                  登録・完了・削除履歴・予約などの更新操作
     json-cleanup.js             元JSONの削除候補と180日判定
+    reservation-export.js       予約JSON形式・日本時間・ファイル名・取消出力
   storage/
     repository.js               抽象Repository・IndexedDB・LocalStorage
     backup.js                   JSON書き出し・復元の検証
-    import-folder.js            フォルダーハンドル専用IndexedDB
+    import-folder.js            フォルダーハンドル専用IndexedDB（To Do・Outlookでキーを分離）
+    outlook-snapshot.js         取り込んだOutlook予定の専用IndexedDB（バックアップ対象外）
   integrations/
     teams.js                    手動Teams provider・メッセージ変換
     planner.js                  手動Planner provider・コピー解析・将来のtask/details変換
     todo-import.js              To Do JSON検証・期限変換・Teams URL抽出・ID重複判定
     todo-files.js               ファイル/フォルダーの読取と安全制限
     import-folder.js            フォルダー選択・読取許可・再設定
-    outlook.js                  手動Outlook provider・共通カレンダー変換
+    reservation-export.js       専用の書込フォルダー・許可・同名更新・結果
+    outlook.js                  共通カレンダー変換（期限＋外部予定）
+    outlook-import.js           Outlook予定JSONの検証・日ごと展開・取込フォルダー・新旧比較
     onedrive.js                 将来のOneDrive Repositoryの実装場所
   notifications/alarms.js       アラーム・送信時刻の判定
   ui/
@@ -270,8 +355,10 @@ src/
     item-detail.js              詳細・登録編集フォーム
     planner-import.js           補助の手動貼り付け・空欄取り込み・クリップボード補助
     todo-import.js              フォルダー/複数JSON・期限確認・取込結果
-    schedule.js                 自分のカレンダーと日別一覧
+    schedule.js                 自分のカレンダーと日別一覧（Outlook予定を含む）
+    outlook-import.js           Outlook取込パネル・設定・プレビュー・詳細
     reservations.js             送信予約一覧・詳細・編集
+    reservation-export.js       保存フォルダー設定・書き出し結果UI
     other.js                    設定・バックアップ・元JSON整理UI
     alerts.js                   アラーム・送信予定のお知らせ
     dialog.js                   ダイアログ・未保存確認・保存エラー
@@ -287,6 +374,8 @@ tests/                          任意のブラウザ用テスト（公開時は
   todo-folder.test.js           フォルダー読取・権限・取込UIの確認
   json-cleanup.test.js          削除履歴・180日・旧データ移行・残存UI
   manage-shortcuts.test.js      UTC直接取込・設定誘導・通知と予約の配置
+  reservation-export.test.js   予約出力・実ファイルAPI・更新・取消・保存互換性
+  outlook-import.test.js        Outlook予定JSONの検証・展開・権限・保存・表示
   static.test.js                相対参照・配信形式・PWA資材確認
 .nojekyll                       GitHub Pages用
 README.md                       使い方・公開・ローカル確認・将来の連携
@@ -295,7 +384,7 @@ README.md                       使い方・公開・ローカル確認・将来
 
 ## データ設計
 
-全体は `schemaVersion: 2`、`items / reservations / jsonDeletionHistory / settings / updatedAt` を持ちます。旧schemaVersion 1を読み込むと2へ移行し、廃止したmembers項目は読み捨てます。旧バックアップの管理情報・送信予約は復元できます。新しい保存・書き出しにはmembersは含めません。バックアップの包みは `app / backupVersion: 1 / exportedAt / data` を維持し、未知の将来バージョンは拒否します。
+全体は `schemaVersion: 2`、`items / reservations / reservationDeletionHistory / jsonDeletionHistory / settings / updatedAt` を持ちます。旧schemaVersion 1を読み込むと2へ移行し、廃止したmembers項目は読み捨てます。旧バックアップの管理情報・送信予約は復元できます。新しい保存・書き出しにはmembersは含めません。バックアップの包みは `app / backupVersion: 1 / exportedAt / data` を維持し、未知の将来バージョンは拒否します。
 
 | 管理情報の項目 | 内容 |
 | --- | --- |
@@ -325,7 +414,7 @@ README.md                       使い方・公開・ローカル確認・将来
 | 自分のPlannerタスクの自動取得 | `integrations/planner.js` の `ManualPlannerProvider` と同じ `getMyTasks() / getTaskDetails(taskId)` を持つGraph providerを追加。取得したtaskとdetailsを `itemFromPlannerTask(task, details, options)` へ渡し、通常の `saveItem()` とRepositoryで保存。元task IDで既存情報を照合し、手動編集の上書きルールと重複防止を実装 |
 | To Do取込の自動化 | `integrations/todo-import.js` のJSON検証・期限変換・`importTodoRecords()` を再利用。将来の認証済みproviderから同じ `title / dueDate / body / id` を渡す。既存の `externalId` で重複を防ぎ、更新済みタスクを上書きするかは別途ルールを定義 |
 | Teams長期予約の自動送信 | `ManualTeamsProvider.sendMessage()` を実装するproviderへ差し替え。ブラウザを閉じても実行するには、認証管理・永続キュー・重複送信防止を備えたサーバー側スケジューラーを別途用意。現行の送信予定判定と予約モデルを再利用 |
-| Outlook予定の取得・作成・修正 | `integrations/outlook.js` のproviderへ認証とAPI操作を追加。取得結果を共通`CalendarEvent`（id/title/date/time/type/source/startsAt等）に正規化して `calendarEvents(items, externalEvents)` に統合。現在は `app.js` で手動providerを生成 |
+| Outlook予定の取得・作成・修正 | 現在はPower Automateが書き出すJSONを `integrations/outlook-import.js` の `OutlookImportService` で読み取り専用で取り込み。Graphで直接取得する場合も、結果を同じ検証（`parseOutlookObject`）と日ごと展開（`outlookCalendarEvents`）に通して `calendarEvents(items, externalEvents)` に統合。作成・修正は未対応 |
 | OneDrive App Folder同期 | `integrations/onedrive.js` の `OneDriveRepository` に `load() / update(mutator) / replace(state)` を実装。`storage/repository.js` の `openRepository()` で選択。スキーマ検証・バックアップ形式・UIは再利用 |
 
 保存層の `update(mutator)` は、**最新状態を読み込み → 同期的な更新関数を適用 → 全体検証 → 永続化成功後に結果を返す** 契約です。OneDrive版は単純なファイル上書きではなく、ETag等による競合検知・ID単位のマージ・削除履歴・オフラインキュー・再試行を追加してください。UI操作をネットワーク保存に直結させず、IndexedDBをローカルキャッシュとして残す構成も可能です。
@@ -338,7 +427,7 @@ Plannerの変換境界では、taskのタイトル・UTC期限・完了状態と
 
 ブラウザで **http://localhost:4173/tests/** を開くと自動確認が実行されます。公開先に `tests/` もアップロードした場合は `https://ユーザー名.github.io/リポジトリ名/tests/` でも実行できます。Node.js・Python・テスト用パッケージは不要です。テスト画面はアプリの業務データを書き換えません。IndexedDBのテストは独立した一時DBを作成し、終了時に削除します。
 
-全54件のブラウザテストで、正常/複数JSON、期限あり/なし、重複、読取失敗、上限、Teams URL、日本語・改行、UTC/JST、日付単位の期限と赤帯、手動の時刻期限、削除履歴、180日、バックアップ、旧データ移行、IndexedDB再読込、フォルダーUIと再許可、管理からのUTC直接取込・未設定誘導・権限切れ誘導、管理の予約通知除去と予定画面への予約配置、全37件のPWA資材を確認します。フォルダーハンドルと権限応答は模擬テスト、専用IndexedDBとFile読取は実際のブラウザAPIで確認します。実機Edge/ChromeのOSフォルダー選択・再起動後の権限維持、iPhone/iPadのOneDrive提供元は別途実機確認が必要です。
+全71件のブラウザテストで、正常/複数JSON、期限あり/なし、重複、読取失敗、上限、Teams URL、日本語・改行、UTC/JST、日付単位の期限と赤帯、手動の時刻期限、削除履歴、180日、バックアップ、旧データ移行、IndexedDB再読込、フォルダーUIと再許可、管理からのUTC直接取込・未設定誘導・権限切れ誘導、管理の予約通知除去と予定画面への予約配置、全40件のPWA資材を確認します。予約JSONの日本時間・編集・取消・旧バックアップ互換性・ブラウザ内実ファイル（OPFS）への保存と同名更新・ハンドルのIndexedDB往復も確認します。OSフォルダー選択と権限応答は模擬テスト、専用IndexedDBとFile読取は実際のブラウザAPIで確認します。実機Edge/ChromeのOSフォルダー選択・再起動後の権限維持、iPhone/iPadのOneDrive提供元は別途実機確認が必要です。
 
 ブラウザ確認では、登録・再読み込み後の保持・検索・完了・未完了戻し・予約・JSON書き出し/復元・スマートフォン/タブレット幅を確認します。実機Safariでのホーム画面追加は利用する端末で確認してください。
 

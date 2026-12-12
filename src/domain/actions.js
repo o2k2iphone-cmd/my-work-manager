@@ -18,10 +18,18 @@ export function removeRecord(state, collection, recordId, now = new Date().toISO
     state.jsonDeletionHistory ??= [];
     if (!state.jsonDeletionHistory.some(row => row.externalId === meta.externalId)) state.jsonDeletionHistory.push({ externalId: meta.externalId, sourceFileName: meta.sourceFileName || null, deleteRequestedAt: now, completedAt: item.completedAt });
   }
+  const reservation = collection === 'reservations' ? state.reservations.find(row => row.id === recordId) : null;
+  if (reservation) {
+    state.reservationDeletionHistory ??= [];
+    state.reservationDeletionHistory.push({ ...structuredClone(reservation), deletedAt: now });
+  }
   state[collection] = state[collection].filter(row => row.id !== recordId);
   return state;
 }
-export function saveReservation(state, reservation, expectedUpdatedAt) { put(state.reservations, validateReservation(reservation), expectedUpdatedAt); return state; }
+export function saveReservation(state, reservation, expectedUpdatedAt) {
+  if (state.reservationDeletionHistory?.some(row => row.id === reservation.id)) throw new Error('この予約IDは削除済みです。新しい予約として登録してください。');
+  put(state.reservations, validateReservation(reservation), expectedUpdatedAt); return state;
+}
 export function setReservationSent(state, recordId, sent) {
   const r = state.reservations.find(r => r.id === recordId);
   if (!r) throw new Error('この予約は削除されています。');

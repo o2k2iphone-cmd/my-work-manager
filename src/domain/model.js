@@ -30,7 +30,7 @@ export function defaultAlarms(date, time = '18:00') {
   const previous = new Date(due); previous.setDate(previous.getDate() - 1);
   return [ { id: id(), label: '前日', enabled: false, at: localDateTime(previous), acknowledgedAt: null }, { id: id(), label: '当日1時間前', enabled: false, at: localDateTime(new Date(due.getTime() - 3600000)), acknowledgedAt: null } ];
 }
-export function emptyState() { return { schemaVersion: SCHEMA_VERSION, items: [], reservations: [], jsonDeletionHistory: [], settings: { defaultDueTime: '18:00', alarmsEnabled: true, weekStartsMonday: true, lastBackupAt: null, todoImportFolderName: '', todoImportTimezone: null }, updatedAt: new Date().toISOString() }; }
+export function emptyState() { return { schemaVersion: SCHEMA_VERSION, items: [], reservations: [], reservationDeletionHistory: [], jsonDeletionHistory: [], settings: { defaultDueTime: '18:00', alarmsEnabled: true, weekStartsMonday: true, lastBackupAt: null, todoImportFolderName: '', todoImportTimezone: null }, updatedAt: new Date().toISOString() }; }
 export function createItem(input) {
   const now = new Date().toISOString();
   return validateItem({ id: id(), type: 'task', title: '', body: '', dueDate: null, dueTime: null, alarms: [], teamsLink: '', completed: false, completedAt: null, archived: false, originalType: null, source: 'manual', extensions: {}, createdAt: now, updatedAt: now, ...input });
@@ -119,13 +119,14 @@ function uniqueIds(entries) { const ids = new Set(); for (const entry of entries
 export function validateState(data) {
   if (!data || ![1, SCHEMA_VERSION].includes(data.schemaVersion)) throw new Error('このアプリで使えるバージョンのデータではありません。');
   // 旧形式の不要な項目は読み捨て、管理データと送信予約を移行します。
-  const history = data.jsonDeletionHistory ?? [];
-  for (const rows of [data.items, data.reservations, history]) if (!Array.isArray(rows) || rows.length > 20000) throw new Error('データ形式または件数を確認してください。');
+  const history = data.jsonDeletionHistory ?? [], reservationHistory = data.reservationDeletionHistory ?? [];
+  for (const rows of [data.items, data.reservations, history, reservationHistory]) if (!Array.isArray(rows) || rows.length > 20000) throw new Error('データ形式または件数を確認してください。');
   const items = data.items.map(validateItem), reservations = data.reservations.map(validateReservation), jsonDeletionHistory = history.map(validateDeletionHistory);
-  uniqueIds(items); uniqueIds(reservations); uniqueIds(jsonDeletionHistory.map(row => ({ id: row.externalId })));
+  const reservationDeletionHistory = reservationHistory.map(row => ({ ...validateReservation(row), deletedAt: timestamp(row.deletedAt, '予約削除日') }));
+  uniqueIds(items); uniqueIds([...reservations, ...reservationDeletionHistory]); uniqueIds(jsonDeletionHistory.map(row => ({ id: row.externalId })));
   const s = data.settings;
   if (!s || typeof s.alarmsEnabled !== 'boolean' || typeof s.weekStartsMonday !== 'boolean') throw new Error('設定が正しくありません。');
   const todoImportTimezone = s.todoImportTimezone ?? null;
   if (![null, 'utc', 'jst'].includes(todoImportTimezone)) throw new Error('取込日時の設定が正しくありません。');
-  return { schemaVersion: SCHEMA_VERSION, items, reservations, jsonDeletionHistory, settings: { defaultDueTime: validateTime(s.defaultDueTime), alarmsEnabled: s.alarmsEnabled, weekStartsMonday: s.weekStartsMonday, lastBackupAt: timestamp(s.lastBackupAt, 'バックアップ日', true), todoImportFolderName: text(s.todoImportFolderName ?? '', '取込フォルダー名', 1024), todoImportTimezone }, updatedAt: timestamp(data.updatedAt, '更新日') };
+  return { schemaVersion: SCHEMA_VERSION, items, reservations, reservationDeletionHistory, jsonDeletionHistory, settings: { defaultDueTime: validateTime(s.defaultDueTime), alarmsEnabled: s.alarmsEnabled, weekStartsMonday: s.weekStartsMonday, lastBackupAt: timestamp(s.lastBackupAt, 'バックアップ日', true), todoImportFolderName: text(s.todoImportFolderName ?? '', '取込フォルダー名', 1024), todoImportTimezone }, updatedAt: timestamp(data.updatedAt, '更新日') };
 }
