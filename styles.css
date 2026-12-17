@@ -76,3 +76,9 @@ button.outlook-row{width:100%;font:inherit;color:inherit;text-align:left;backgro
 .outlook-detail{display:grid;gap:10px;margin:0}.outlook-detail div{display:grid;grid-template-columns:5em 1fr;gap:10px}.outlook-detail dt{color:var(--muted);font-size:.8rem}.outlook-detail dd{margin:0;overflow-wrap:anywhere}
 .dialog-actions.start{justify-content:flex-start}
 @media(max-width:700px){.outlook-panel{padding:12px}.outlook-panel-main{flex-wrap:wrap}.outlook-actions{width:100%;justify-content:stretch}.outlook-actions .button{flex:1}.outlook-time{min-width:70px}.outlook-range-note{margin:10px 12px}}
+/* AI連携（サニタイズ済みJSON） */
+.ai-badge{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:#eef1f5;color:var(--muted);font-size:.7rem;font-weight:600;vertical-align:middle}
+.ai-badge.on{background:#e6f3ef;color:var(--teal)}
+.ai-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.ai-list-title{font-size:.85rem;margin:14px 0 4px}.ai-list{margin:0;padding-left:1.3em;font-size:.82rem;line-height:1.8}
+#ai-export-section{margin-bottom:24px}

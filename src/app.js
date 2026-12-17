@@ -6,6 +6,8 @@ import { jsonDeletionCandidates } from './domain/json-cleanup.js';
 import { activeAlarms, dueReservations, startAlarmClock } from './notifications/alarms.js';
 import { OutlookImportService } from './integrations/outlook-import.js';
 import { outlookSettingsDialog, outlookEventDetail } from './ui/outlook-import.js';
+import { AiExportService } from './integrations/ai-export.js';
+import { aiExportConsentDialog } from './ui/ai-export.js';
 import { shell } from './ui/layout.js';
 import { managePage, sections } from './ui/manage.js';
 import { schedulePage } from './ui/schedule.js';
@@ -54,6 +56,26 @@ async function clearOutlook() {
   if (!window.confirm('この端末に取り込んだOutlook予定を消しますか？\nOutlook本体の予定やOneDriveのファイルは消えません。')) return;
   await outlook.clear(); render(); toast('取り込んだOutlook予定を消しました');
 }
+const aiExport = new AiExportService({ getState: () => state });
+function aiExportView() { return { supported: aiExport.folder.supported, folderName: aiExport.folder.handle?.name || '', needsPermission: aiExport.needsPermission(), busy: aiExport.busy, warning: aiExport.folder.warning, settings: aiExport.settings }; }
+/** 自動書き出し（起動・保存後・画面復帰）。失敗は「その他」画面の直近の結果に表示します。 */
+function autoExportAi(run) { run().catch(() => {}).finally(() => { if (ui.page === 'other') softRender(); }); }
+async function exportAiNow() {
+  try {
+    const result = await aiExport.exportNow();
+    toast(result === 'busy' ? '書き出し中です。少し待ってください' : 'AI連携用JSONを書き出しました');
+  } finally { render(); }
+}
+async function chooseAiFolder() {
+  try { await aiExport.folder.choose(); } catch (error) { if (error.name === 'AbortError') return; throw error; }
+  render(); toast('書き出し先フォルダーを設定しました');
+  if (aiExport.settings.enabled) await exportAiNow();
+}
+async function downloadAiJson() {
+  const text = await aiExport.downloadText();
+  downloadJSON(text, 'my-work-tasks.json');
+  toast('ダウンロードを開始しました。Googleドライブの「MyWorkAgent_Data」へ保存してください');
+}
 const importFolder = new ImportFolder();
 const reservationExportFolder = new ReservationExportFolder();
 let reservationExportBusy = false;
@@ -64,7 +86,7 @@ function toast(message, error = false) { const target = document.querySelector('
 function render() {
   if (!state) return;
   ui.reservationExport = reservationExportView();
-  ui.outlook = outlookView(); ui.externalEvents = outlook.events;
+  ui.outlook = outlookView(); ui.externalEvents = outlook.events; ui.aiExport = aiExportView();
   app.innerHTML = shell(ui.page, repository.kind, ui.page === 'manage' ? managePage(state, ui) : ui.page === 'schedule' ? schedulePage(state, ui) : otherPage(state, ui, repository.kind));
   renderAlerts();
   if (ui.page === 'manage') {
@@ -94,6 +116,7 @@ async function mutate(mutator, message) {
   try {
     state = await repository.update(mutator);
     channel?.postMessage({ updatedAt: state.updatedAt }); render();
+    aiExport.schedule();
     if (message) toast(message);
     return state;
   } catch (error) {
@@ -233,6 +256,14 @@ async function handleClick(event) {
     if (data.exportReservations !== undefined) return await exportReservationJSON();
     if (data.exportReservation) return await exportReservationJSON(data.exportReservation);
     if (data.downloadReservation) return await downloadReservationJSON(data.downloadReservation);
+    if (data.aiEnable !== undefined) return aiExportConsentDialog();
+    if (data.aiConsent !== undefined) { await aiExport.enable(); closeDialog(true); render(); toast('AI連携を有効にしました'); if (aiExport.folder.handle) await exportAiNow(); return; }
+    if (data.aiDisable !== undefined) { await aiExport.disable(); render(); toast('AI連携をOFFにしました（書き出し済みのファイルは消えません）'); return; }
+    if (data.aiTitle !== undefined) { await aiExport.setIncludeTitle(target.checked); render(); toast(target.checked ? 'タイトルを含めます' : 'タイトルを含めません'); if (aiExport.settings.enabled && aiExport.folder.handle) autoExportAi(() => aiExport.auto()); return; }
+    if (data.aiFolderChoose !== undefined) return await chooseAiFolder();
+    if (data.aiFolderReset !== undefined) { if (!window.confirm('書き出し先フォルダーの設定を解除しますか？\n書き出し済みのファイルは消えません。')) return; await aiExport.resetFolder(); render(); toast('フォルダー設定を解除しました'); return; }
+    if (data.aiExportNow !== undefined || data.aiPermission !== undefined) return await exportAiNow();
+    if (data.aiDownload !== undefined) return await downloadAiJson();
     if (data.outlookRefresh !== undefined) return await refreshOutlook();
     if (data.outlookSettings !== undefined) return outlookSettingsDialog({ service: outlook, onChanged: render });
     if (data.outlookEvent !== undefined) return outlookEventDetail(outlook.snapshot, Number(data.outlookEvent));
@@ -277,7 +308,7 @@ window.addEventListener('hashchange', () => { ui.page = getPage(); render(); });
 window.addEventListener('online', () => { renderAlerts(); const el = document.querySelector('#connection'); if (el) el.textContent = 'オンライン'; });
 window.addEventListener('offline', () => { const el = document.querySelector('#connection'); if (el) el.textContent = 'オフライン'; toast('オフラインです。端末内の情報を利用できます'); });
 try {
-  repository = await openRepository(); state = await repository.load(); await importFolder.initialize(); await reservationExportFolder.initialize(); await outlook.initialize(); render();
+  repository = await openRepository(); state = await repository.load(); await importFolder.initialize(); await reservationExportFolder.initialize(); await outlook.initialize(); await aiExport.initialize(); render();
   if (repository.kind === 'LocalStorage') toast('IndexedDBを利用できないため、LocalStorageに保存します', true);
   channel?.addEventListener('message', async () => { try { state = await repository.load(); render(); } catch (error) { toast(error.message, true); } });
   window.addEventListener('storage', async event => { if (event.key === 'my-shigoto-kanri-state-v1') { try { state = await repository.load(); render(); } catch (error) { toast(error.message, true); } } });
@@ -288,7 +319,12 @@ try {
   registerPWA(updateOfflineStatus, message => toast(message));
   registerAgentTools({ search: query => searchItems(state.items, query).map(item => ({ id: item.id, type: item.type, title: item.title, dueDate: item.dueDate })), startCreation: type => editItem(null, { type, dueDate: type === 'task' ? dateKey() : null }) });
   // 画面に戻るたびに読み直すと負担なので、自動取込は5分以上空けます。
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - outlookAutoAt > 5 * 60000) autoRefreshOutlook(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (Date.now() - outlookAutoAt > 5 * 60000) autoRefreshOutlook();
+    autoExportAi(() => aiExport.onVisible());
+  });
+  autoExportAi(() => aiExport.auto());
   await autoRefreshOutlook();
 } catch (error) {
   console.error(error);

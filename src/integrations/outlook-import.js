@@ -15,7 +15,7 @@ const DATETIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,7
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const CANCELLED = /^\s*(キャンセル済み|Canceled:)/i;
 // 制御文字と、表示の向きを入れ替える文字（なりすまし表示の原因）を取り除きます。
-const UNSAFE_CHARS = /[\u0000-\u001F\u007F-\u009F‎‏‪-‮⁦-⁩]/g;
+const UNSAFE_CHARS = /[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 const MESSAGES = {
   'unsupported': 'このブラウザではフォルダー設定を利用できません。「ファイルを選んで取り込む」を使ってください。',

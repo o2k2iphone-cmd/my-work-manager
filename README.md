@@ -290,6 +290,21 @@ Outlookの予定表を、Power AutomateがOneDriveに毎日書き出し、アプ
 
 - **設定**：新規登録時の期限時刻、アプリ内アラーム全体のON/OFF、カレンダー週の開始曜日。
 - **バックアップ/復元**：次の項目を参照。
+- **AI連携（サニタイズ済みJSON）**：次の項目を参照。
+
+### AI連携（サニタイズ済みJSON書き出し）（v1.6.0）
+
+作業の「状態だけ」を `my-work-tasks.json` に書き出し、Google Drive for desktop の同期フォルダー `MyWorkAgent_Data` 経由でAIエージェント（Gemini）が期限・完了状況を確認できるようにします。アプリからクラウドへの通信はしません（同期はGoogle Drive for desktopが行います）。
+
+1. 「その他 › AI連携」で **AI連携を有効にする** → 確認画面で出力される項目・出力されない項目を確認し **同意して有効にする**（既定はOFF）。
+2. **フォルダーを選ぶ** → Googleドライブの `MyWorkAgent_Data` を選び、書き込みを許可します。`tests` フォルダーやアプリのフォルダーは選ばないでください。
+3. 以後は「起動時」「データを変更した3秒後」「画面に戻った時（5分以上空けて）」に自動で書き出します。**今すぐ書き出し** でも書き出せます。内容が前回と同じ時は書き直しません。
+
+- **出力する項目**：参照番号（IDのSHA-256先頭12桁）、種類、状態（open/completed）、期限超過、期限日・時刻、完了日時・更新日時（日本時間 `+09:00`）、取込元（planner/todo/manual）。タイトルは **タイトルを含める** をONにした時だけ（制御文字・改行除去、URLは「（リンク省略）」、80文字まで）。
+- **出力しない項目**：本文、Teamsリンク、元のID、Planner/To Do/Teamsの拡張情報、アラーム、送信予約、Outlook予定、設定、削除履歴。出力は項目を1つずつ書く方式（allowlist）で作ります。
+- **対象**：未完了すべて＋14日以内に完了したもの（期限超過→期限が近い順→最近完了した順）。最大300件・512KB。超えた分と、完了していない保管分は件数だけを出します。
+- **安全のための決まり**：同じ名前のファイルが本アプリの出力（`source: my-work-app-sanitized`）でない・壊れている・1MB超の時は上書きしません。書き込みに失敗しても元のファイルは残ります。自動書き出しでは許可画面を出さず、許可が切れている時は「再許可」ボタンを表示します。複数タブでも同時に書き込みません。設定（ON/OFF・タイトル・フォルダー）は業務データ・バックアップとは別のDB（`my-shigoto-ai-export-folder-v1`）に保存し、バックアップには含めません。
+- フォルダー書き出しに対応しないブラウザ（Safari等）は **JSONをダウンロード** で同じ内容を保存できます。
 
 PC・iPadは左側、幅700px以下では下部に管理・予定・その他のナビゲーションを置いています。iPhoneでも新規登録・編集は可能です。詳細画面はキーボード操作・スクロール・画面幅に対応します。
 
@@ -333,6 +348,7 @@ src/
     actions.js                  登録・完了・削除履歴・予約などの更新操作
     json-cleanup.js             元JSONの削除候補と180日判定
     reservation-export.js       予約JSON形式・日本時間・ファイル名・取消出力
+    ai-export.js                AI連携JSONの組み立て（allowlist・タイトル安全化・上限・変更判定）
   storage/
     repository.js               抽象Repository・IndexedDB・LocalStorage
     backup.js                   JSON書き出し・復元の検証
@@ -347,6 +363,7 @@ src/
     reservation-export.js       専用の書込フォルダー・許可・同名更新・結果
     outlook.js                  共通カレンダー変換（期限＋外部予定）
     outlook-import.js           Outlook予定JSONの検証・日ごと展開・取込フォルダー・新旧比較
+    ai-export.js                AI連携の書込フォルダー・許可・自前ファイル確認・自動書き出し・設定
     onedrive.js                 将来のOneDrive Repositoryの実装場所
   notifications/alarms.js       アラーム・送信時刻の判定
   ui/
@@ -357,6 +374,7 @@ src/
     todo-import.js              フォルダー/複数JSON・期限確認・取込結果
     schedule.js                 自分のカレンダーと日別一覧（Outlook予定を含む）
     outlook-import.js           Outlook取込パネル・設定・プレビュー・詳細
+    ai-export.js                AI連携パネル・同意ダイアログ
     reservations.js             送信予約一覧・詳細・編集
     reservation-export.js       保存フォルダー設定・書き出し結果UI
     other.js                    設定・バックアップ・元JSON整理UI
@@ -376,6 +394,7 @@ tests/                          任意のブラウザ用テスト（公開時は
   manage-shortcuts.test.js      UTC直接取込・設定誘導・通知と予約の配置
   reservation-export.test.js   予約出力・実ファイルAPI・更新・取消・保存互換性
   outlook-import.test.js        Outlook予定JSONの検証・展開・権限・保存・表示
+  ai-export.test.js             AI連携JSONの項目漏れ（CANARY）・安全化・上限・書込・同意
   static.test.js                相対参照・配信形式・PWA資材確認
 .nojekyll                       GitHub Pages用
 README.md                       使い方・公開・ローカル確認・将来の連携
